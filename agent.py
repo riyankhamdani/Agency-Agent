@@ -395,7 +395,7 @@ def get_news_digest(seen_urls: set):
     return final_output, new_urls
 
 
-def send_safe_message(chat_id, text):
+def send_safe_message(label, chat_id, text):
     if not bot:
         print("❌ Bot instance tidak ditemukan.")
         return False
@@ -408,13 +408,13 @@ def send_safe_message(chat_id, text):
         )
         return True
     except Exception as e:
-        print(f"⚠️ Gagal kirim via HTML ({e}). Mencoba teks biasa...")
+        print(f"⚠️ [{label}] Gagal kirim via HTML ({e}). Mencoba teks biasa...")
         try:
             plain_text = re.sub(r"<[^>]+>", "", safe_text)
             bot.send_message(chat_id, plain_text, disable_web_page_preview=True)
             return True
         except Exception as err:
-            print(f"❌ Gagal total kirim ke Telegram ({chat_id}): {err}")
+            print(f"❌ [{label}] Gagal total kirim ke Telegram ({chat_id}): {err}")
             return False
 
 
@@ -424,14 +424,19 @@ if __name__ == "__main__":
     if is_cron_mode:
         print("🚀 Menjalankan AI Agency Bot dalam MODE CRON (GitHub Actions)...")
 
-        raw_targets = [
-            cid.strip()
-            for cid in [TELEGRAM_CHAT_ID, TELEGRAM_CHANNEL_ID]
-            if cid and cid.strip()
-        ]
-        target_chats = list(dict.fromkeys(raw_targets))
+        targets = []
+        seen_target_ids = set()
+        for label, raw_id in [
+            ("DM_PRIBADI", TELEGRAM_CHAT_ID),
+            ("CHANNEL", TELEGRAM_CHANNEL_ID),
+        ]:
+            if raw_id and raw_id.strip():
+                clean_id = raw_id.strip()
+                if clean_id not in seen_target_ids:
+                    targets.append((label, clean_id))
+                    seen_target_ids.add(clean_id)
 
-        if not TELEGRAM_BOT_TOKEN or not target_chats:
+        if not TELEGRAM_BOT_TOKEN or not targets:
             print("❌ Error: Secrets Telegram belum diset.")
             sys.exit(1)
 
@@ -443,15 +448,16 @@ if __name__ == "__main__":
 
             if report:
                 any_success = False
-                for target in target_chats:
-                    print(f"📤 Mengirim briefing ke Target: {target}...")
-                    if send_safe_message(target, report):
+                for label, target in targets:
+                    print(f"📤 Mengirim briefing ke [{label}] ({target})...")
+                    if send_safe_message(label, target, report):
+                        print(f"✅ Berhasil terkirim ke [{label}].")
                         any_success = True
 
                 if any_success and new_urls:
                     seen_urls.update(new_urls)
                     save_seen_news(seen_urls)
-                    print("✅ Berhasil dikirim dan state seen_news.json diperbarui.")
+                    print("✅ Briefing terkirim dan state seen_news.json diperbarui.")
                 elif not any_success:
                     print("❌ Semua pengiriman Telegram gagal. seen_news.json tidak diperbarui.")
                     sys.exit(1)
